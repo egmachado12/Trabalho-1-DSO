@@ -3,7 +3,9 @@ from exceptions.pagamento_apos_data_exception import PagamentoAposDataException
 from exceptions.pagamento_nao_encontrado_exception import PagamentoNaoEncontradoException
 from exceptions.valor_excedente_exception import ValorExcedenteException
 from model.atendimento import Atendimento
+from model.cartao_credito import CartaoCredito
 from model.pagamento import Pagamento
+from model.pix import Pix
 from view.tela_pagamento import TelaPagamento
 
 
@@ -51,7 +53,18 @@ class ControladorPagamentos:
     #Inclusao, alteracao, exclusao e listagem
 
     def incluir(self):
-        dados = self.__tela_pagamento.pega_dados_pagamento()
+        atendimentos = self.__controlador_sistema.controlador_atendimentos.atendimentos
+        if not atendimentos:
+            self.__tela_pagamento.mostra_mensagem(
+                "Nenhum atendimento cadastrado. Cadastre um atendimento antes do pagamento.")
+            return
+        opcoes = [(a.codigo, f"Atendimento {a.codigo} - {a.paciente.nome} - "
+                             f"{a.data.strftime('%d/%m/%Y')} - "
+                             f"restante R${self.valor_restante(a):.2f}")
+                  for a in atendimentos]
+        dados = self.__tela_pagamento.pega_dados_pagamento(opcoes)
+        if dados is None:
+            return
         try:
             controlador_atendimentos = self.__controlador_sistema.controlador_atendimentos
             atendimento = controlador_atendimentos.pega_atendimento_por_codigo(
@@ -73,10 +86,15 @@ class ControladorPagamentos:
     def alterar(self):
         if not self.__tem_pagamentos():
             return
-        self.listar()
+        codigo = self.__tela_pagamento.seleciona_pagamento(self.__dados_de_todos())
+        if codigo is None:
+            return
         try:
-            pagamento = self.pega_pagamento_por_codigo(self.__tela_pagamento.seleciona_pagamento())
-            dados = self.__tela_pagamento.pega_dados_pagamento(alterando=True)
+            pagamento = self.pega_pagamento_por_codigo(codigo)
+            dados = self.__tela_pagamento.pega_dados_pagamento(
+                dados_atuais=self.__dados_para_formulario(pagamento))
+            if dados is None:
+                return
             atendimento = pagamento.atendimento
             self.__verifica_data(dados["data"], atendimento)
             restante_sem_este = round(self.valor_restante(atendimento) + pagamento.valor_pago, 2)
@@ -92,9 +110,11 @@ class ControladorPagamentos:
     def excluir(self):
         if not self.__tem_pagamentos():
             return
-        self.listar()
+        codigo = self.__tela_pagamento.seleciona_pagamento(self.__dados_de_todos())
+        if codigo is None:
+            return
         try:
-            pagamento = self.pega_pagamento_por_codigo(self.__tela_pagamento.seleciona_pagamento())
+            pagamento = self.pega_pagamento_por_codigo(codigo)
             self.__pagamentos.remove(pagamento)
             self.__tela_pagamento.mostra_mensagem("Pagamento excluido com sucesso!")
         except PagamentoNaoEncontradoException as erro:
@@ -103,17 +123,34 @@ class ControladorPagamentos:
     def listar(self):
         if not self.__tem_pagamentos():
             return
-        for pagamento in self.__pagamentos:
-            atendimento = pagamento.atendimento
-            self.__tela_pagamento.mostra_pagamento({
-                "codigo": pagamento.codigo,
-                "atendimento": atendimento.codigo,
-                "paciente": pagamento.paciente.nome,
-                "data": pagamento.data.strftime("%d/%m/%Y"),
-                "valor pago": f"R${pagamento.valor_pago:.2f}",
-                "forma de pagamento": pagamento.forma_pagamento.descricao(),
-                "restante do atendimento": f"R${self.valor_restante(atendimento):.2f}",
-            })
+        self.__tela_pagamento.mostra_pagamentos(self.__dados_de_todos())
+
+    def __dados_de_todos(self) -> list:
+        return [self.__dados_do_pagamento(p) for p in self.__pagamentos]
+
+    def __dados_do_pagamento(self, pagamento: Pagamento) -> dict:
+        atendimento = pagamento.atendimento
+        return {
+            "codigo": pagamento.codigo,
+            "atendimento": atendimento.codigo,
+            "paciente": pagamento.paciente.nome,
+            "data": pagamento.data.strftime("%d/%m/%Y"),
+            "valor_pago": f"R${pagamento.valor_pago:.2f}",
+            "forma": pagamento.forma_pagamento.descricao(),
+            "restante": f"R${self.valor_restante(atendimento):.2f}",
+        }
+
+    def __dados_para_formulario(self, pagamento: Pagamento) -> dict:
+        forma = pagamento.forma_pagamento
+        if isinstance(forma, Pix):
+            tipo, dados_forma = "pix", {"cpf_pagador": forma.cpf_pagador}
+        elif isinstance(forma, CartaoCredito):
+            tipo, dados_forma = "cartao", {"numero_cartao": forma.numero_cartao,
+                                           "bandeira": forma.bandeira}
+        else:
+            tipo, dados_forma = "dinheiro", {}
+        return {"data": pagamento.data, "valor_pago": pagamento.valor_pago,
+                "tipo_forma": tipo, "dados_forma": dados_forma}
 
     def __tem_pagamentos(self) -> bool:
         if not self.__pagamentos:

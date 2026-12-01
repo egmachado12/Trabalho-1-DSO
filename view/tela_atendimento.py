@@ -1,113 +1,74 @@
-from datetime import datetime
+from view.tela_abstrata import TelaAbstrata
+
+CABECALHOS = ["Codigo", "Data", "Horario", "Clinica", "Tipo", "Paciente", "Profissional",
+              "Valor", "Proced.", "Total", "Pago", "Restante"]
+CHAVES = ["codigo", "data", "horario", "clinica", "tipo", "paciente", "profissional",
+          "valor", "procedimentos", "valor_total", "valor_pago", "restante"]
+CABECALHOS_PROCEDIMENTOS = ["Descricao", "Custo", "Profissional"]
 
 
-class TelaAtendimento:
+class TelaAtendimento(TelaAbstrata):
     def tela_opcoes(self) -> int:
-        print()
-        print("----- ATENDIMENTOS -----")
-        print("1 - Incluir atendimento")
-        print("2 - Alterar atendimento")
-        print("3 - Excluir atendimento")
-        print("4 - Listar atendimentos")
-        print("5 - Incluir procedimento em um atendimento")
-        print("6 - Alterar procedimento de um atendimento")
-        print("7 - Excluir procedimento de um atendimento")
-        print("8 - Listar procedimentos de um atendimento")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha uma opcao: ", [0, 1, 2, 3, 4, 5, 6, 7, 8])
+        return self.abre_menu("Atendimentos", [
+            (1, "Incluir atendimento"),
+            (2, "Alterar atendimento"),
+            (3, "Excluir atendimento"),
+            (4, "Listar atendimentos"),
+            (5, "Incluir procedimento em um atendimento"),
+            (6, "Alterar procedimento de um atendimento"),
+            (7, "Excluir procedimento de um atendimento"),
+            (8, "Listar procedimentos de um atendimento"),
+        ])
 
-    def pega_dados_atendimento(self) -> dict:
-        print("--- Dados do atendimento ---")
-        dados = {
-            "cpf_paciente": self.le_texto("CPF do paciente: "),
-            "cpf_profissional": self.le_texto("CPF do profissional: "),
-            "nome_clinica": self.le_texto("Nome da clinica: "),
-            "nome_tipo": self.le_texto("Tipo de atendimento (ex.: Consulta, Exame, Retorno): "),
-            "data": self.le_data("Data (dd/mm/aaaa): "),
-        }
+    def pega_dados_atendimento(self, opcoes: dict, dados_atuais: dict = None):
+        """opcoes: listas de (valor, texto) para pacientes, profissionais, clinicas e tipos.
+        Devolve o mesmo dicionario do T1 (cpf_paciente, nome_clinica...) ou None."""
+        campos = [
+            ("cpf_paciente", "Paciente", "escolha", opcoes["pacientes"]),
+            ("cpf_profissional", "Profissional", "escolha", opcoes["profissionais"]),
+            ("nome_clinica", "Clinica", "escolha", opcoes["clinicas"]),
+            ("nome_tipo", "Tipo de atendimento", "escolha", opcoes["tipos"]),
+            ("data", "Data", "data"),
+            ("hora_inicio", "Horario de inicio", "hora"),
+            ("hora_fim", "Horario de fim", "hora"),
+            ("valor", "Valor (R$)", "decimal"),
+        ]
+        titulo = "Alterar atendimento" if dados_atuais else "Novo atendimento"
         while True:
-            dados["hora_inicio"] = self.le_hora("Horario de inicio (hh:mm): ")
-            dados["hora_fim"] = self.le_hora("Horario de fim (hh:mm): ")
-            if dados["hora_inicio"] < dados["hora_fim"]:
-                break
-            print("O horario de inicio precisa ser antes do horario de fim.")
-        dados["valor"] = self.le_float("Valor do atendimento: ")
-        return dados
+            dados = self.abre_formulario(titulo, campos, dados_atuais)
+            if dados is None or dados["hora_inicio"] < dados["hora_fim"]:
+                return dados
+            self.mostra_mensagem("O horario de inicio precisa ser antes do horario de fim.")
+            dados_atuais = dados   # reabre com o que ja foi digitado
 
-    def pega_dados_procedimento(self) -> dict:
-        print("--- Dados do procedimento ---")
-        return {
-            "descricao": self.le_texto("Descricao: "),
-            "custo": self.le_float("Custo: "),
-            "cpf_profissional": self.le_texto("CPF do profissional responsavel: "),
-        }
+    def pega_dados_procedimento(self, profissionais: list, dados_atuais: dict = None):
+        """profissionais: lista de (cpf, texto). Devolve descricao, custo e cpf_profissional."""
+        campos = [
+            ("descricao", "Descricao", "texto"),
+            ("custo", "Custo (R$)", "decimal"),
+            ("cpf_profissional", "Profissional responsavel", "escolha", profissionais),
+        ]
+        titulo = "Alterar procedimento" if dados_atuais else "Novo procedimento"
+        return self.abre_formulario(titulo, campos, dados_atuais)
 
-    def seleciona_atendimento(self) -> int:
-        return self.le_codigo("Digite o codigo do atendimento: ")
+    def seleciona_atendimento(self, lista_dados: list):
+        """Devolve o codigo do atendimento escolhido na tabela, ou None."""
+        return self.seleciona_na_tabela("Selecione o atendimento", CABECALHOS,
+                                        self.__linhas(lista_dados), coluna_chave=0)
 
-    def seleciona_procedimento(self) -> str:
-        return self.le_texto("Digite a descricao do procedimento: ")
+    def seleciona_procedimento(self, lista_dados: list):
+        """Devolve a descricao do procedimento escolhido na tabela, ou None."""
+        linhas = [[d["descricao"], d["custo"], d["profissional"]] for d in lista_dados]
+        return self.seleciona_na_tabela("Selecione o procedimento",
+                                        CABECALHOS_PROCEDIMENTOS, linhas, coluna_chave=0)
 
-    def mostra_atendimento(self, dados: dict):
-        print("-----")
-        for campo, valor in dados.items():
-            print(f"{campo}: {valor}")
+    def mostra_atendimentos(self, lista_dados: list):
+        self.mostra_tabela("Atendimentos", CABECALHOS, self.__linhas(lista_dados))
 
-    def mostra_procedimento(self, dados: dict):
-        print("  -")
-        for campo, valor in dados.items():
-            print(f"  {campo}: {valor}")
+    def mostra_procedimentos(self, codigo_atendimento: int, lista_dados: list):
+        linhas = [[d["descricao"], d["custo"], d["profissional"]] for d in lista_dados]
+        self.mostra_tabela(f"Procedimentos do atendimento {codigo_atendimento}",
+                           CABECALHOS_PROCEDIMENTOS, linhas)
 
-    def mostra_mensagem(self, mensagem: str):
-        print(mensagem)
-
-    def le_inteiro(self, mensagem: str, validos: list) -> int:
-        while True:
-            try:
-                valor = int(input(mensagem))
-                if valor not in validos:
-                    raise ValueError
-                return valor
-            except ValueError:
-                print("Opcao invalida! Digite um dos numeros:", validos)
-
-    def le_codigo(self, mensagem: str) -> int:
-        while True:
-            try:
-                codigo = int(input(mensagem))
-                if codigo <= 0:
-                    raise ValueError
-                return codigo
-            except ValueError:
-                print("Codigo invalido! Digite um numero inteiro maior que zero.")
-
-    def le_texto(self, mensagem: str) -> str:
-        while True:
-            texto = input(mensagem).strip()
-            if texto:
-                return texto
-            print("Este campo nao pode ficar vazio.")
-
-    def le_data(self, mensagem: str):
-        while True:
-            try:
-                return datetime.strptime(input(mensagem).strip(), "%d/%m/%Y").date()
-            except ValueError:
-                print("Data invalida! Use o formato dd/mm/aaaa.")
-
-    def le_hora(self, mensagem: str):
-        while True:
-            try:
-                return datetime.strptime(input(mensagem).strip(), "%H:%M").time()
-            except ValueError:
-                print("Horario invalido! Use o formato hh:mm, por exemplo 08:30.")
-
-    def le_float(self, mensagem: str) -> float:
-        while True:
-            try:
-                valor = float(input(mensagem).replace(",", "."))
-                if valor <= 0:
-                    raise ValueError
-                return valor
-            except ValueError:
-                print("Valor invalido! Digite um numero maior que zero.")
+    def __linhas(self, lista_dados: list) -> list:
+        return [[dados[chave] for chave in CHAVES] for dados in lista_dados]
