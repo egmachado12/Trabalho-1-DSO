@@ -74,5 +74,5 @@ class ControladorSistema:
         self.__controlador_relatorios.abre_tela()
 
     def encerra_sistema(self):
-        self.__tela_sistema.mostra_mensagem("Saindo do sistema...")
+        self.__tela_sistema.mostra_mensagem_rapida("Saindo do sistema...")
         exit(0)

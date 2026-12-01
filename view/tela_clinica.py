@@ -1,67 +1,50 @@
-from datetime import datetime
+from view.tela_abstrata import TelaAbstrata
+
+CABECALHOS = ["Nome", "Cidade", "Descricao", "Funcionamento", "Profissionais"]
+CABECALHOS_PROFISSIONAIS = ["Nome", "CPF", "Especialidade"]
 
 
-class TelaClinica:
+class TelaClinica(TelaAbstrata):
     def tela_opcoes(self) -> int:
-        print()
-        print("----- CLINICAS -----")
-        print("1 - Incluir clinica")
-        print("2 - Alterar clinica")
-        print("3 - Excluir clinica")
-        print("4 - Listar clinicas")
-        print("5 - Adicionar profissional a uma clinica")
-        print("6 - Remover profissional de uma clinica")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha uma opcao: ", [0, 1, 2, 3, 4, 5, 6])
+        return self.abre_menu("Clinicas", [
+            (1, "Incluir clinica"),
+            (2, "Alterar clinica"),
+            (3, "Excluir clinica"),
+            (4, "Listar clinicas"),
+            (5, "Adicionar profissional a uma clinica"),
+            (6, "Remover profissional de uma clinica"),
+        ])
 
-    def pega_dados_clinica(self, alterando: bool = False) -> dict:
-        print("--- Dados da clinica ---")
-        dados = {}
-        if not alterando:
-            dados["nome"] = self.le_texto("Nome: ")
-        dados["cidade"] = self.le_texto("Cidade: ")
-        dados["descricao"] = self.le_texto("Descricao: ")
+    def pega_dados_clinica(self, alterando: bool = False, dados_atuais: dict = None):
+        campos = [] if alterando else [("nome", "Nome", "texto")]
+        campos += [
+            ("cidade", "Cidade", "texto"),
+            ("descricao", "Descricao", "texto"),
+            ("hora_abertura", "Horario de abertura", "hora"),
+            ("hora_fechamento", "Horario de fechamento", "hora"),
+        ]
+        titulo = "Alterar clinica" if alterando else "Nova clinica"
         while True:
-            dados["hora_abertura"] = self.le_hora("Horario de abertura (hh:mm): ")
-            dados["hora_fechamento"] = self.le_hora("Horario de fechamento (hh:mm): ")
-            if dados["hora_abertura"] < dados["hora_fechamento"]:
+            dados = self.abre_formulario(titulo, campos, dados_atuais)
+            if dados is None or dados["hora_abertura"] < dados["hora_fechamento"]:
                 return dados
-            print("O horario de abertura precisa ser antes do fechamento.")
+            self.mostra_mensagem("O horario de abertura precisa ser antes do fechamento.")
+            dados_atuais = dados   # reabre o formulario com o que ja foi digitado
 
-    def seleciona_clinica(self) -> str:
-        return self.le_texto("Digite o nome da clinica: ")
+    def seleciona_clinica(self, lista_dados: list):
+        """Devolve o nome da clinica escolhida na tabela, ou None."""
+        return self.seleciona_na_tabela("Selecione a clinica", CABECALHOS,
+                                        self.__linhas(lista_dados), coluna_chave=0)
 
-    def seleciona_cpf_profissional(self) -> str:
-        return self.le_texto("Digite o CPF do profissional: ")
+    def seleciona_profissional(self, lista_dados: list):
+        """Devolve o CPF do profissional escolhido na tabela, ou None."""
+        linhas = [[d["nome"], d["cpf"], d["especialidade"]] for d in lista_dados]
+        return self.seleciona_na_tabela("Selecione o profissional", CABECALHOS_PROFISSIONAIS,
+                                        linhas, coluna_chave=1)
 
-    def mostra_clinica(self, dados: dict):
-        print("-----")
-        for campo, valor in dados.items():
-            print(f"{campo}: {valor}")
+    def mostra_clinicas(self, lista_dados: list):
+        self.mostra_tabela("Clinicas cadastradas", CABECALHOS, self.__linhas(lista_dados))
 
-    def mostra_mensagem(self, mensagem: str):
-        print(mensagem)
-
-    def le_inteiro(self, mensagem: str, validos: list) -> int:
-        while True:
-            try:
-                valor = int(input(mensagem))
-                if valor not in validos:
-                    raise ValueError
-                return valor
-            except ValueError:
-                print("Opcao invalida! Digite um dos numeros:", validos)
-
-    def le_texto(self, mensagem: str) -> str:
-        while True:
-            texto = input(mensagem).strip()
-            if texto:
-                return texto
-            print("Este campo nao pode ficar vazio.")
-
-    def le_hora(self, mensagem: str):
-        while True:
-            try:
-                return datetime.strptime(input(mensagem).strip(), "%H:%M").time()
-            except ValueError:
-                print("Horario invalido! Use o formato hh:mm, por exemplo 08:30.")
+    def __linhas(self, lista_dados: list) -> list:
+        return [[d["nome"], d["cidade"], d["descricao"], d["funcionamento"], d["profissionais"]]
+                for d in lista_dados]
