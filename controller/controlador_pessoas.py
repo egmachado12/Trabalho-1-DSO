@@ -44,6 +44,8 @@ class ControladorPessoas:
 
     def incluir_paciente(self):
         dados = self.__tela_pessoa.pega_dados_paciente()
+        if dados is None:
+            return
         try:
             self.__verifica_cpf_livre(dados["cpf"])
             paciente = Paciente(dados["nome"], dados["celular"],
@@ -55,6 +57,8 @@ class ControladorPessoas:
 
     def incluir_profissional(self):
         dados = self.__tela_pessoa.pega_dados_profissional()
+        if dados is None:
+            return
         try:
             self.__verifica_cpf_livre(dados["cpf"])
             profissional = Profissional(dados["nome"], dados["celular"], dados["cpf"],
@@ -68,14 +72,22 @@ class ControladorPessoas:
     def alterar(self):
         if not self.__tem_pessoas():
             return
-        self.listar()
+        cpf = self.__tela_pessoa.seleciona_pessoa(self.__dados_de_todas())
+        if cpf is None:
+            return
         try:
-            pessoa = self.pega_pessoa_por_cpf(self.__tela_pessoa.seleciona_cpf())
+            pessoa = self.pega_pessoa_por_cpf(cpf)
             if isinstance(pessoa, Paciente):
-                dados = self.__tela_pessoa.pega_dados_paciente(alterando=True)
+                dados = self.__tela_pessoa.pega_dados_paciente(
+                    alterando=True, dados_atuais=self.__dados_da_pessoa(pessoa))
+                if dados is None:
+                    return
                 pessoa.data_nascimento = dados["data_nascimento"]
             else:
-                dados = self.__tela_pessoa.pega_dados_profissional(alterando=True)
+                dados = self.__tela_pessoa.pega_dados_profissional(
+                    alterando=True, dados_atuais=self.__dados_da_pessoa(pessoa))
+                if dados is None:
+                    return
                 pessoa.especialidade = dados["especialidade"]
                 pessoa.registro_profissional = dados["registro_profissional"]
             pessoa.nome = dados["nome"]
@@ -87,9 +99,11 @@ class ControladorPessoas:
     def excluir(self):
         if not self.__tem_pessoas():
             return
-        self.listar()
+        cpf = self.__tela_pessoa.seleciona_pessoa(self.__dados_de_todas())
+        if cpf is None:
+            return
         try:
-            pessoa = self.pega_pessoa_por_cpf(self.__tela_pessoa.seleciona_cpf())
+            pessoa = self.pega_pessoa_por_cpf(cpf)
             self.__pessoas.remove(pessoa)
             self.__tela_pessoa.mostra_mensagem("Pessoa excluida com sucesso!")
         except PessoaNaoEncontradaException as erro:
@@ -98,18 +112,23 @@ class ControladorPessoas:
     def listar(self):
         if not self.__tem_pessoas():
             return
-        for pessoa in self.__pessoas:
-            dados = {"tipo": "Paciente" if isinstance(pessoa, Paciente) else "Profissional",
-                     "nome": pessoa.nome,
-                     "celular": pessoa.celular,
-                     "cpf": pessoa.cpf}
-            if isinstance(pessoa, Paciente):
-                dados["data_nascimento"] = pessoa.data_nascimento.strftime("%d/%m/%Y")
-                dados["idade"] = pessoa.idade()
-            else:
-                dados["especialidade"] = pessoa.especialidade
-                dados["registro_profissional"] = pessoa.registro_profissional
-            self.__tela_pessoa.mostra_pessoa(dados)
+        self.__tela_pessoa.mostra_pessoas(self.__dados_de_todas())
+
+    def __dados_de_todas(self) -> list:
+        return [self.__dados_da_pessoa(pessoa) for pessoa in self.__pessoas]
+
+    def __dados_da_pessoa(self, pessoa) -> dict:
+        dados = {"tipo": "Paciente" if isinstance(pessoa, Paciente) else "Profissional",
+                 "nome": pessoa.nome,
+                 "celular": pessoa.celular,
+                 "cpf": pessoa.cpf}
+        if isinstance(pessoa, Paciente):
+            dados["data_nascimento"] = pessoa.data_nascimento.strftime("%d/%m/%Y")
+            dados["idade"] = pessoa.idade()
+        else:
+            dados["especialidade"] = pessoa.especialidade
+            dados["registro_profissional"] = pessoa.registro_profissional
+        return dados
 
     def __tem_pessoas(self) -> bool:
         if not self.__pessoas:

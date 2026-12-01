@@ -1,72 +1,45 @@
-from datetime import datetime
+from view.tela_abstrata import TelaAbstrata
+
+CABECALHOS = ["Tipo", "Nome", "CPF", "Celular", "Nascimento", "Idade",
+              "Especialidade", "Registro"]
+CHAVES = ["tipo", "nome", "cpf", "celular", "data_nascimento", "idade",
+          "especialidade", "registro_profissional"]
 
 
-class TelaPessoa:
+class TelaPessoa(TelaAbstrata):
     def tela_opcoes(self) -> int:
-        print()
-        print("----- PESSOAS -----")
-        print("1 - Incluir paciente")
-        print("2 - Incluir profissional")
-        print("3 - Alterar pessoa")
-        print("4 - Excluir pessoa")
-        print("5 - Listar pessoas")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha uma opcao: ", [0, 1, 2, 3, 4, 5])
+        return self.abre_menu("Pessoas", [
+            (1, "Incluir paciente"),
+            (2, "Incluir profissional"),
+            (3, "Alterar pessoa"),
+            (4, "Excluir pessoa"),
+            (5, "Listar pessoas"),
+        ])
 
-    def pega_dados_paciente(self, alterando: bool = False) -> dict:
-        print("--- Dados do paciente ---")
-        dados = {
-            "nome": self.le_texto("Nome: "),
-            "celular": self.le_texto("Celular: "),
-        }
+    def pega_dados_paciente(self, alterando: bool = False, dados_atuais: dict = None):
+        campos = [("nome", "Nome", "texto"), ("celular", "Celular", "texto")]
         if not alterando:
-            dados["cpf"] = self.le_texto("CPF: ")
-        dados["data_nascimento"] = self.le_data("Data de nascimento (dd/mm/aaaa): ")
-        return dados
+            campos.append(("cpf", "CPF", "texto"))
+        campos.append(("data_nascimento", "Data de nascimento", "data"))
+        titulo = "Alterar paciente" if alterando else "Novo paciente"
+        return self.abre_formulario(titulo, campos, dados_atuais)
 
-    def pega_dados_profissional(self, alterando: bool = False) -> dict:
-        print("--- Dados do profissional ---")
-        dados = {
-            "nome": self.le_texto("Nome: "),
-            "celular": self.le_texto("Celular: "),
-        }
+    def pega_dados_profissional(self, alterando: bool = False, dados_atuais: dict = None):
+        campos = [("nome", "Nome", "texto"), ("celular", "Celular", "texto")]
         if not alterando:
-            dados["cpf"] = self.le_texto("CPF: ")
-        dados["especialidade"] = self.le_texto("Especialidade: ")
-        dados["registro_profissional"] = self.le_texto("Registro profissional: ")
-        return dados
+            campos.append(("cpf", "CPF", "texto"))
+        campos.append(("especialidade", "Especialidade", "texto"))
+        campos.append(("registro_profissional", "Registro profissional", "texto"))
+        titulo = "Alterar profissional" if alterando else "Novo profissional"
+        return self.abre_formulario(titulo, campos, dados_atuais)
 
-    def seleciona_cpf(self) -> str:
-        return self.le_texto("Digite o CPF da pessoa: ")
+    def seleciona_pessoa(self, lista_dados: list):
+        """Mostra as pessoas em uma tabela e devolve o CPF da escolhida, ou None."""
+        return self.seleciona_na_tabela("Selecione a pessoa", CABECALHOS,
+                                        self.__linhas(lista_dados), coluna_chave=2)
 
-    def mostra_pessoa(self, dados: dict):
-        print("-----")
-        for campo, valor in dados.items():
-            print(f"{campo}: {valor}")
+    def mostra_pessoas(self, lista_dados: list):
+        self.mostra_tabela("Pessoas cadastradas", CABECALHOS, self.__linhas(lista_dados))
 
-    def mostra_mensagem(self, mensagem: str):
-        print(mensagem)
-
-    def le_inteiro(self, mensagem: str, validos: list) -> int:
-        while True:
-            try:
-                valor = int(input(mensagem))
-                if valor not in validos:
-                    raise ValueError
-                return valor
-            except ValueError:
-                print("Opcao invalida! Digite um dos numeros:", validos)
-
-    def le_texto(self, mensagem: str) -> str:
-        while True:
-            texto = input(mensagem).strip()
-            if texto:
-                return texto
-            print("Este campo nao pode ficar vazio.")
-
-    def le_data(self, mensagem: str):
-        while True:
-            try:
-                return datetime.strptime(input(mensagem).strip(), "%d/%m/%Y").date()
-            except ValueError:
-                print("Data invalida! Use o formato dd/mm/aaaa.")
+    def __linhas(self, lista_dados: list) -> list:
+        return [[dados.get(chave, "-") for chave in CHAVES] for dados in lista_dados]
