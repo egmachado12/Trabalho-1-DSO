@@ -87,7 +87,9 @@ class TelaAbstrata(ABC):
     # ---------- Formulario ----------
 
     def abre_formulario(self, titulo: str, campos: list, valores_iniciais: dict = None):
-        """campos: lista de (chave, rotulo, tipo). Tipos: texto, data, hora, decimal, inteiro.
+        """campos: lista de (chave, rotulo, tipo) ou (chave, rotulo, "escolha", opcoes).
+        Tipos: texto, data, hora, decimal, inteiro e escolha (lista de opcoes).
+        Para "escolha", opcoes e uma lista de (valor, texto_mostrado).
         Devolve um dicionario com os valores convertidos, ou None se cancelar."""
         valores_iniciais = valores_iniciais or {}
         layout = [
@@ -95,12 +97,19 @@ class TelaAbstrata(ABC):
             [sg.HorizontalSeparator()],
         ]
         dicas = {"data": " (dd/mm/aaaa)", "hora": " (hh:mm)"}
-        largura = max(len(rotulo + dicas.get(tipo, "")) for _, rotulo, tipo in campos) + 4
-        for chave, rotulo, tipo in campos:
-            layout.append([
-                sg.Text(rotulo + dicas.get(tipo, ""), size=(largura, 1)),
-                sg.Input(self.__formata(valores_iniciais.get(chave, "")), key=chave, size=(30, 1)),
-            ])
+        largura = max(len(c[1] + dicas.get(c[2], "")) for c in campos) + 4
+        for campo in campos:
+            chave, rotulo, tipo = campo[0], campo[1], campo[2]
+            if tipo == "escolha":
+                opcoes = campo[3]
+                textos = [texto for _, texto in opcoes]
+                atual = next((t for v, t in opcoes if v == valores_iniciais.get(chave)), "")
+                entrada = sg.Combo(textos, default_value=atual, key=chave, size=(38, 1),
+                                   readonly=True)
+            else:
+                entrada = sg.Input(self._formata(valores_iniciais.get(chave, "")),
+                                   key=chave, size=(30, 1))
+            layout.append([sg.Text(rotulo + dicas.get(tipo, ""), size=(largura, 1)), entrada])
         layout.append([sg.HorizontalSeparator()])
         layout.append([
             sg.Button("Salvar", key="-SALVAR-", size=(12, 1), bind_return_key=True),
@@ -114,14 +123,26 @@ class TelaAbstrata(ABC):
                 janela.close()
                 return None
             try:
-                dados = {chave: self.__converte(valores[chave], rotulo, tipo)
-                         for chave, rotulo, tipo in campos}
+                dados = {}
+                for campo in campos:
+                    chave, rotulo, tipo = campo[0], campo[1], campo[2]
+                    if tipo == "escolha":
+                        dados[chave] = self.__valor_escolhido(valores[chave], rotulo, campo[3])
+                    else:
+                        dados[chave] = self._converte(valores[chave], rotulo, tipo)
                 janela.close()
                 return dados
             except ValueError as erro:
                 self.mostra_mensagem(str(erro))
 
-    def __converte(self, texto: str, rotulo: str, tipo: str):
+    def __valor_escolhido(self, texto: str, rotulo: str, opcoes: list):
+        for valor, texto_opcao in opcoes:
+            if texto_opcao == texto:
+                return valor
+        raise ValueError(f"Escolha uma opcao em '{rotulo}'.")
+
+    def _converte(self, texto: str, rotulo: str, tipo: str):
+        """Converte o texto digitado no tipo certo. Lanca ValueError se for invalido."""
         texto = texto.strip()
         if not texto:
             raise ValueError(f"O campo '{rotulo}' nao pode ficar vazio.")
@@ -131,16 +152,19 @@ class TelaAbstrata(ABC):
             if tipo == "hora":
                 return datetime.strptime(texto, "%H:%M").time()
             if tipo == "decimal":
-                return float(texto.replace(",", "."))
+                numero = float(texto.replace(",", "."))
+                if numero <= 0:
+                    raise ValueError
+                return numero
             if tipo == "inteiro":
                 return int(texto)
         except ValueError:
             formatos = {"data": "dd/mm/aaaa", "hora": "hh:mm",
-                        "decimal": "um numero, ex.: 150.00", "inteiro": "um numero inteiro"}
+                        "decimal": "um numero maior que zero, ex.: 150.00", "inteiro": "um numero inteiro"}
             raise ValueError(f"O campo '{rotulo}' esta invalido. Use {formatos[tipo]}.")
         return texto
 
-    def __formata(self, valor) -> str:
+    def _formata(self, valor) -> str:
         if hasattr(valor, "strftime") and hasattr(valor, "year"):
             return valor.strftime("%d/%m/%Y")
         if hasattr(valor, "strftime"):
@@ -159,8 +183,10 @@ class TelaAbstrata(ABC):
         janela.read()
         janela.close()
 
-    def seleciona_na_tabela(self, titulo: str, cabecalhos: list, linhas: list, coluna_chave: int):
-        """Mostra a tabela e devolve o valor da coluna_chave da linha escolhida, ou None."""
+    def seleciona_na_tabela(self, titulo: str, cabecalhos: list, linhas: list,
+                            coluna_chave: int = None):
+        """Mostra a tabela e devolve o valor da coluna_chave da linha escolhida, ou None.
+        Sem coluna_chave, devolve a posicao (indice) da linha escolhida."""
         layout = [
             [sg.Text(titulo, font=FONTE_TITULO, text_color=COR_DESTAQUE)],
             [sg.Text("Clique em uma linha e depois em Selecionar",
@@ -178,7 +204,7 @@ class TelaAbstrata(ABC):
             if valores["-TABELA-"]:
                 indice = valores["-TABELA-"][0]
                 janela.close()
-                return linhas[indice][coluna_chave]
+                return indice if coluna_chave is None else linhas[indice][coluna_chave]
             self.mostra_mensagem("Selecione uma linha da tabela.")
 
     def __tabela(self, cabecalhos: list, linhas: list, chave: str):
