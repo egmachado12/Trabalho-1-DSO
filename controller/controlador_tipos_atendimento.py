@@ -33,6 +33,8 @@ class ControladorTiposAtendimento:
 
     def incluir(self):
         dados = self.__tela_tipo.pega_dados_tipo()
+        if dados is None:
+            return
         try:
             self.__verifica_nome_livre(dados["nome"])
             self.__tipos.append(TipoAtendimento(dados["nome"], dados["descricao"]))
@@ -43,10 +45,15 @@ class ControladorTiposAtendimento:
     def alterar(self):
         if not self.__tem_tipos():
             return
-        self.listar()
+        nome = self.__tela_tipo.seleciona_tipo(self.__dados_de_todos())
+        if nome is None:
+            return
         try:
-            tipo = self.pega_tipo_por_nome(self.__tela_tipo.seleciona_tipo())
-            dados = self.__tela_tipo.pega_dados_tipo(alterando=True)
+            tipo = self.pega_tipo_por_nome(nome)
+            dados = self.__tela_tipo.pega_dados_tipo(
+                alterando=True, dados_atuais=self.__dados_do_tipo(tipo))
+            if dados is None:
+                return
             tipo.descricao = dados["descricao"]
             self.__tela_tipo.mostra_mensagem("Tipo de atendimento alterado com sucesso!")
         except TipoAtendimentoNaoEncontradoException as erro:
@@ -55,9 +62,11 @@ class ControladorTiposAtendimento:
     def excluir(self):
         if not self.__tem_tipos():
             return
-        self.listar()
+        nome = self.__tela_tipo.seleciona_tipo(self.__dados_de_todos())
+        if nome is None:
+            return
         try:
-            tipo = self.pega_tipo_por_nome(self.__tela_tipo.seleciona_tipo())
+            tipo = self.pega_tipo_por_nome(nome)
             self.__tipos.remove(tipo)
             self.__tela_tipo.mostra_mensagem("Tipo de atendimento excluido com sucesso!")
         except TipoAtendimentoNaoEncontradoException as erro:
@@ -66,8 +75,13 @@ class ControladorTiposAtendimento:
     def listar(self):
         if not self.__tem_tipos():
             return
-        for tipo in self.__tipos:
-            self.__tela_tipo.mostra_tipo({"nome": tipo.nome, "descricao": tipo.descricao})
+        self.__tela_tipo.mostra_tipos(self.__dados_de_todos())
+
+    def __dados_de_todos(self) -> list:
+        return [self.__dados_do_tipo(tipo) for tipo in self.__tipos]
+
+    def __dados_do_tipo(self, tipo: TipoAtendimento) -> dict:
+        return {"nome": tipo.nome, "descricao": tipo.descricao}
 
     def __tem_tipos(self) -> bool:
         if not self.__tipos:

@@ -1,29 +1,28 @@
-class TelaRelatorio:
+import FreeSimpleGUI as sg
+
+from view.tela_abstrata import TelaAbstrata, COR_DESTAQUE, FONTE_TITULO, BOTAO_SECUNDARIO
+
+
+class TelaRelatorio(TelaAbstrata):
     def tela_opcoes(self) -> int:
-        print()
-        print("----- RELATORIOS -----")
-        print("1 - Clinicas com maior numero de atendimentos")
-        print("2 - Atendimentos mais caros e mais baratos")
-        print("3 - Procedimentos mais realizados")
-        print("4 - Procedimentos mais caros e mais baratos")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha uma opcao: ", [0, 1, 2, 3, 4])
+        return self.abre_menu("Relatorios", [
+            (1, "Clinicas com mais atendimentos"),
+            (2, "Atendimentos mais caros e mais baratos"),
+            (3, "Procedimentos mais realizados"),
+            (4, "Procedimentos mais caros e mais baratos"),
+        ])
 
     def mostra_relatorio(self, titulo: str, linhas: list):
-        print()
-        print(f"=== {titulo} ===")
+        layout = [
+            [sg.Text(titulo.capitalize(), font=FONTE_TITULO, text_color=COR_DESTAQUE)],
+            [sg.HorizontalSeparator()],
+        ]
         for linha in linhas:
-            print(linha)
-
-    def mostra_mensagem(self, mensagem: str):
-        print(mensagem)
-
-    def le_inteiro(self, mensagem: str, validos: list) -> int:
-        while True:
-            try:
-                valor = int(input(mensagem))
-                if valor not in validos:
-                    raise ValueError
-                return valor
-            except ValueError:
-                print("Opcao invalida! Digite um dos numeros:", validos)
+            destaque = linha.endswith(":")          # "Mais caro(s):", "Mais barato(s):"
+            fonte = ("Segoe UI", 11, "bold") if destaque else ("Segoe UI", 11)
+            layout.append([sg.Text(linha.strip(), font=fonte, pad=((6 if destaque else 24), 3))])
+        layout.append([sg.HorizontalSeparator()])
+        layout.append([sg.Button("Fechar", size=(12, 1), button_color=BOTAO_SECUNDARIO)])
+        janela = sg.Window(titulo.capitalize(), layout, finalize=True)
+        janela.read()
+        janela.close()

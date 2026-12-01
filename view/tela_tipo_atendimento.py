@@ -1,46 +1,30 @@
-class TelaTipoAtendimento:
+from view.tela_abstrata import TelaAbstrata
+
+CABECALHOS = ["Nome", "Descricao"]
+
+
+class TelaTipoAtendimento(TelaAbstrata):
     def tela_opcoes(self) -> int:
-        print()
-        print("----- TIPOS DE ATENDIMENTO -----")
-        print("1 - Incluir tipo de atendimento")
-        print("2 - Alterar tipo de atendimento")
-        print("3 - Excluir tipo de atendimento")
-        print("4 - Listar tipos de atendimento")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha uma opcao: ", [0, 1, 2, 3, 4])
+        return self.abre_menu("Tipos de atendimento", [
+            (1, "Incluir tipo de atendimento"),
+            (2, "Alterar tipo de atendimento"),
+            (3, "Excluir tipo de atendimento"),
+            (4, "Listar tipos de atendimento"),
+        ])
 
-    def pega_dados_tipo(self, alterando: bool = False) -> dict:
-        print("--- Dados do tipo de atendimento ---")
-        dados = {}
-        if not alterando:
-            dados["nome"] = self.le_texto("Nome (ex.: Consulta, Exame, Retorno): ")
-        dados["descricao"] = self.le_texto("Descricao: ")
-        return dados
+    def pega_dados_tipo(self, alterando: bool = False, dados_atuais: dict = None):
+        campos = [] if alterando else [("nome", "Nome (ex.: Consulta, Exame)", "texto")]
+        campos.append(("descricao", "Descricao", "texto"))
+        titulo = "Alterar tipo de atendimento" if alterando else "Novo tipo de atendimento"
+        return self.abre_formulario(titulo, campos, dados_atuais)
 
-    def seleciona_tipo(self) -> str:
-        return self.le_texto("Digite o nome do tipo de atendimento: ")
+    def seleciona_tipo(self, lista_dados: list):
+        """Devolve o nome do tipo escolhido na tabela, ou None."""
+        return self.seleciona_na_tabela("Selecione o tipo de atendimento", CABECALHOS,
+                                        self.__linhas(lista_dados), coluna_chave=0)
 
-    def mostra_tipo(self, dados: dict):
-        print("-----")
-        for campo, valor in dados.items():
-            print(f"{campo}: {valor}")
+    def mostra_tipos(self, lista_dados: list):
+        self.mostra_tabela("Tipos de atendimento", CABECALHOS, self.__linhas(lista_dados))
 
-    def mostra_mensagem(self, mensagem: str):
-        print(mensagem)
-
-    def le_inteiro(self, mensagem: str, validos: list) -> int:
-        while True:
-            try:
-                valor = int(input(mensagem))
-                if valor not in validos:
-                    raise ValueError
-                return valor
-            except ValueError:
-                print("Opcao invalida! Digite um dos numeros:", validos)
-
-    def le_texto(self, mensagem: str) -> str:
-        while True:
-            texto = input(mensagem).strip()
-            if texto:
-                return texto
-            print("Este campo nao pode ficar vazio.")
+    def __linhas(self, lista_dados: list) -> list:
+        return [[dados["nome"], dados["descricao"]] for dados in lista_dados]
