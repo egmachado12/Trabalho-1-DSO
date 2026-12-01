@@ -41,7 +41,23 @@ class TelaAbstrata(ABC):
     # ---------- Mensagens ----------
 
     def mostra_mensagem(self, mensagem: str):
-        sg.popup_ok(mensagem, title="Sistema de Clinicas", font=FONTE)
+        """Mensagem com o botao OK centralizado. Espera o usuario clicar."""
+        layout = [
+            [sg.Text(mensagem, justification="center", pad=(10, (4, 14)))],
+            [sg.Button("OK", size=(10, 1), bind_return_key=True)],
+        ]
+        janela = sg.Window("Sistema de Clinicas", layout, element_justification="center",
+                           keep_on_top=True, finalize=True)
+        janela.read()
+        janela.close()
+
+    def mostra_mensagem_rapida(self, mensagem: str, segundos: float = 1.5):
+        """Mensagem sem botao que fecha sozinha depois de alguns segundos."""
+        layout = [[sg.Text(mensagem, justification="center", pad=(20, 12))]]
+        janela = sg.Window("Sistema de Clinicas", layout, element_justification="center",
+                           keep_on_top=True, no_titlebar=True, finalize=True)
+        janela.read(timeout=int(segundos * 1000))
+        janela.close()
 
     # ---------- Menu ----------
 
@@ -52,10 +68,13 @@ class TelaAbstrata(ABC):
             [sg.Text("Escolha uma opcao", font=FONTE_SUBTITULO, text_color=COR_SECUNDARIA)],
             [sg.HorizontalSeparator()],
         ]
+        # As chaves dos botoes sao textos ("-OPCAO-1-"), e nao numeros, porque o
+        # FreeSimpleGUI numera sozinho os elementos sem chave (0, 1, ...) e
+        # um botao com chave 0 entraria em conflito com eles.
         for numero, texto in opcoes:
-            layout.append([sg.Button(texto, key=numero, size=(36, 1))])
+            layout.append([sg.Button(texto, key=f"-OPCAO-{numero}-", size=(36, 1))])
         layout.append([sg.HorizontalSeparator()])
-        layout.append([sg.Button(texto_sair, key=0, size=(36, 1),
+        layout.append([sg.Button(texto_sair, key="-OPCAO-0-", size=(36, 1),
                                  button_color=BOTAO_SECUNDARIO)])
 
         janela = sg.Window(titulo, layout, element_justification="center", finalize=True)
@@ -63,7 +82,7 @@ class TelaAbstrata(ABC):
         janela.close()
         if evento is None:          # fechou a janela no X
             return 0
-        return evento
+        return int(evento.split("-")[2])   # "-OPCAO-3-" -> 3
 
     # ---------- Formulario ----------
 
