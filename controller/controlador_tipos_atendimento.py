@@ -1,3 +1,4 @@
+from dao.tipo_atendimento_dao import TipoAtendimentoDAO
 from exceptions.tipo_atendimento_duplicado_exception import TipoAtendimentoDuplicadoException
 from exceptions.tipo_atendimento_nao_encontrado_exception import (
     TipoAtendimentoNaoEncontradoException,
@@ -10,24 +11,23 @@ class ControladorTiposAtendimento:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_tipo = TelaTipoAtendimento()
-        self.__tipos = []
+        self.__tipo_dao = TipoAtendimentoDAO()
 
     @property
     def tipos(self) -> list:
-        return self.__tipos
+        return self.__tipo_dao.get_all()
 
     # ---------- Busca (usada tambem pelos outros controladores) ----------
 
     def pega_tipo_por_nome(self, nome: str) -> TipoAtendimento:
-        for tipo in self.__tipos:
-            if tipo.nome.lower() == nome.lower():
-                return tipo
-        raise TipoAtendimentoNaoEncontradoException(nome)
+        tipo = self.__tipo_dao.get(nome)
+        if tipo is None:
+            raise TipoAtendimentoNaoEncontradoException(nome)
+        return tipo
 
     def __verifica_nome_livre(self, nome: str):
-        for tipo in self.__tipos:
-            if tipo.nome.lower() == nome.lower():
-                raise TipoAtendimentoDuplicadoException(nome)
+        if self.__tipo_dao.get(nome) is not None:
+            raise TipoAtendimentoDuplicadoException(nome)
 
     # ---------- Inclusao, alteracao, exclusao e listagem ----------
 
@@ -37,7 +37,7 @@ class ControladorTiposAtendimento:
             return
         try:
             self.__verifica_nome_livre(dados["nome"])
-            self.__tipos.append(TipoAtendimento(dados["nome"], dados["descricao"]))
+            self.__tipo_dao.add(TipoAtendimento(dados["nome"], dados["descricao"]))
             self.__tela_tipo.mostra_mensagem("Tipo de atendimento cadastrado com sucesso!")
         except TipoAtendimentoDuplicadoException as erro:
             self.__tela_tipo.mostra_mensagem(str(erro))
@@ -55,6 +55,7 @@ class ControladorTiposAtendimento:
             if dados is None:
                 return
             tipo.descricao = dados["descricao"]
+            self.__tipo_dao.add(tipo)
             self.__tela_tipo.mostra_mensagem("Tipo de atendimento alterado com sucesso!")
         except TipoAtendimentoNaoEncontradoException as erro:
             self.__tela_tipo.mostra_mensagem(str(erro))
@@ -67,7 +68,7 @@ class ControladorTiposAtendimento:
             return
         try:
             tipo = self.pega_tipo_por_nome(nome)
-            self.__tipos.remove(tipo)
+            self.__tipo_dao.remove(tipo.nome)
             self.__tela_tipo.mostra_mensagem("Tipo de atendimento excluido com sucesso!")
         except TipoAtendimentoNaoEncontradoException as erro:
             self.__tela_tipo.mostra_mensagem(str(erro))
@@ -78,13 +79,13 @@ class ControladorTiposAtendimento:
         self.__tela_tipo.mostra_tipos(self.__dados_de_todos())
 
     def __dados_de_todos(self) -> list:
-        return [self.__dados_do_tipo(tipo) for tipo in self.__tipos]
+        return [self.__dados_do_tipo(tipo) for tipo in self.tipos]
 
     def __dados_do_tipo(self, tipo: TipoAtendimento) -> dict:
         return {"nome": tipo.nome, "descricao": tipo.descricao}
 
     def __tem_tipos(self) -> bool:
-        if not self.__tipos:
+        if not self.tipos:
             self.__tela_tipo.mostra_mensagem("Nenhum tipo de atendimento cadastrado.")
             return False
         return True

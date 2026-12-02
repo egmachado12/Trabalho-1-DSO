@@ -1,3 +1,4 @@
+from dao.pessoa_dao import PessoaDAO
 from exceptions.cpf_duplicado_exception import CpfDuplicadoException
 from exceptions.pessoa_nao_encontrada_exception import PessoaNaoEncontradaException
 from model.paciente import Paciente
@@ -9,19 +10,19 @@ class ControladorPessoas:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_pessoa = TelaPessoa()
-        self.__pessoas = []
+        self.__pessoa_dao = PessoaDAO()
 
     @property
     def pessoas(self) -> list:
-        return self.__pessoas
+        return self.__pessoa_dao.get_all()
 
     # ---------- Buscas (usadas tambem pelos outros controladores) ----------
 
     def pega_pessoa_por_cpf(self, cpf: str):
-        for pessoa in self.__pessoas:
-            if pessoa.cpf == cpf:
-                return pessoa
-        raise PessoaNaoEncontradaException(cpf)
+        pessoa = self.__pessoa_dao.get(cpf)
+        if pessoa is None:
+            raise PessoaNaoEncontradaException(cpf)
+        return pessoa
 
     def pega_paciente_por_cpf(self, cpf: str) -> Paciente:
         pessoa = self.pega_pessoa_por_cpf(cpf)
@@ -36,9 +37,8 @@ class ControladorPessoas:
         return pessoa
 
     def __verifica_cpf_livre(self, cpf: str):
-        for pessoa in self.__pessoas:
-            if pessoa.cpf == cpf:
-                raise CpfDuplicadoException(cpf)
+        if self.__pessoa_dao.get(cpf) is not None:
+            raise CpfDuplicadoException(cpf)
 
     # ---------- Inclusao, alteracao, exclusao e listagem ----------
 
@@ -50,7 +50,7 @@ class ControladorPessoas:
             self.__verifica_cpf_livre(dados["cpf"])
             paciente = Paciente(dados["nome"], dados["celular"],
                                 dados["cpf"], dados["data_nascimento"])
-            self.__pessoas.append(paciente)
+            self.__pessoa_dao.add(paciente)
             self.__tela_pessoa.mostra_mensagem("Paciente cadastrado com sucesso!")
         except CpfDuplicadoException as erro:
             self.__tela_pessoa.mostra_mensagem(str(erro))
@@ -64,7 +64,7 @@ class ControladorPessoas:
             profissional = Profissional(dados["nome"], dados["celular"], dados["cpf"],
                                         dados["especialidade"],
                                         dados["registro_profissional"])
-            self.__pessoas.append(profissional)
+            self.__pessoa_dao.add(profissional)
             self.__tela_pessoa.mostra_mensagem("Profissional cadastrado com sucesso!")
         except CpfDuplicadoException as erro:
             self.__tela_pessoa.mostra_mensagem(str(erro))
@@ -92,6 +92,7 @@ class ControladorPessoas:
                 pessoa.registro_profissional = dados["registro_profissional"]
             pessoa.nome = dados["nome"]
             pessoa.celular = dados["celular"]
+            self.__pessoa_dao.add(pessoa)
             self.__tela_pessoa.mostra_mensagem("Dados alterados com sucesso!")
         except PessoaNaoEncontradaException as erro:
             self.__tela_pessoa.mostra_mensagem(str(erro))
@@ -104,7 +105,7 @@ class ControladorPessoas:
             return
         try:
             pessoa = self.pega_pessoa_por_cpf(cpf)
-            self.__pessoas.remove(pessoa)
+            self.__pessoa_dao.remove(pessoa.cpf)
             self.__tela_pessoa.mostra_mensagem("Pessoa excluida com sucesso!")
         except PessoaNaoEncontradaException as erro:
             self.__tela_pessoa.mostra_mensagem(str(erro))
@@ -115,7 +116,7 @@ class ControladorPessoas:
         self.__tela_pessoa.mostra_pessoas(self.__dados_de_todas())
 
     def __dados_de_todas(self) -> list:
-        return [self.__dados_da_pessoa(pessoa) for pessoa in self.__pessoas]
+        return [self.__dados_da_pessoa(pessoa) for pessoa in self.pessoas]
 
     def __dados_da_pessoa(self, pessoa) -> dict:
         dados = {"tipo": "Paciente" if isinstance(pessoa, Paciente) else "Profissional",
@@ -131,7 +132,7 @@ class ControladorPessoas:
         return dados
 
     def __tem_pessoas(self) -> bool:
-        if not self.__pessoas:
+        if not self.pessoas:
             self.__tela_pessoa.mostra_mensagem("Nenhuma pessoa cadastrada.")
             return False
         return True
