@@ -1,3 +1,4 @@
+from dao.atendimento_dao import AtendimentoDAO
 from exceptions.atendimento_nao_encontrado_exception import AtendimentoNaoEncontradoException
 from exceptions.clinica_nao_encontrada_exception import ClinicaNaoEncontradaException
 from exceptions.fora_do_horario_exception import ForaDoHorarioException
@@ -18,19 +19,50 @@ class ControladorAtendimentos:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_atendimento = TelaAtendimento()
-        self.__atendimentos = []
-        self.__proximo_codigo = 1
+        self.__atendimento_dao = AtendimentoDAO()
+        self.__proximo_codigo = max((a.codigo for a in self.atendimentos), default=0) + 1
+        self.__religa_referencias()
 
     @property
     def atendimentos(self) -> list:
-        return self.__atendimentos
+        return self.__atendimento_dao.get_all()
+
+    #Persistencia
+    def __religa_referencias(self):
+        # atendimentos.pkl guarda copias de pacientes, clinicas etc. Ao abrir o
+        # sistema, troca cada copia pelo objeto do seu proprio cadastro.
+        pessoas = self.__controlador_sistema.controlador_pessoas
+        clinicas = self.__controlador_sistema.controlador_clinicas
+        tipos = self.__controlador_sistema.controlador_tipos_atendimento
+        for atendimento in self.atendimentos:
+            atendimento.paciente = self.__busca_original(
+                pessoas.pega_paciente_por_cpf, atendimento.paciente.cpf, atendimento.paciente)
+            atendimento.profissional = self.__busca_original(
+                pessoas.pega_profissional_por_cpf, atendimento.profissional.cpf,
+                atendimento.profissional)
+            atendimento.clinica = self.__busca_original(
+                clinicas.pega_clinica_por_nome, atendimento.clinica.nome, atendimento.clinica)
+            atendimento.tipo_atendimento = self.__busca_original(
+                tipos.pega_tipo_por_nome, atendimento.tipo_atendimento.nome,
+                atendimento.tipo_atendimento)
+            for procedimento in atendimento.procedimentos:
+                procedimento.profissional = self.__busca_original(
+                    pessoas.pega_profissional_por_cpf, procedimento.profissional.cpf,
+                    procedimento.profissional)
+
+    def __busca_original(self, busca, chave: str, copia):
+        try:
+            return busca(chave)
+        except (PessoaNaoEncontradaException, ClinicaNaoEncontradaException,
+                TipoAtendimentoNaoEncontradoException):
+            return copia    # foi excluido do cadastro: mantem a copia
 
     #Buscas
     def pega_atendimento_por_codigo(self, codigo: int) -> Atendimento:
-        for atendimento in self.__atendimentos:
-            if atendimento.codigo == codigo:
-                return atendimento
-        raise AtendimentoNaoEncontradoException(codigo)
+        atendimento = self.__atendimento_dao.get(codigo)
+        if atendimento is None:
+            raise AtendimentoNaoEncontradoException(codigo)
+        return atendimento
 
     def __pega_procedimento_por_descricao(self, atendimento: Atendimento,
                                           descricao: str) -> Procedimento:
@@ -75,7 +107,7 @@ class ControladorAtendimentos:
                                       dados["hora_inicio"], dados["hora_fim"], dados["valor"],
                                       participantes["clinica"], participantes["profissional"],
                                       participantes["tipo"], participantes["paciente"])
-            self.__atendimentos.append(atendimento)
+            self.__atendimento_dao.add(atendimento)
             self.__proximo_codigo += 1
             self.__tela_atendimento.mostra_mensagem(
                 f"Atendimento {atendimento.codigo} cadastrado com sucesso!")
@@ -109,6 +141,7 @@ class ControladorAtendimentos:
             atendimento.profissional = participantes["profissional"]
             atendimento.tipo_atendimento = participantes["tipo"]
             atendimento.paciente = participantes["paciente"]
+            self.__atendimento_dao.add(atendimento)
             self.__tela_atendimento.mostra_mensagem("Atendimento alterado com sucesso!")
         except (AtendimentoNaoEncontradoException, PessoaNaoEncontradaException,
                 ClinicaNaoEncontradaException, TipoAtendimentoNaoEncontradoException,
@@ -128,7 +161,7 @@ class ControladorAtendimentos:
                 self.__tela_atendimento.mostra_mensagem(
                     "Esse atendimento possui pagamentos. Exclua os pagamentos antes.")
                 return
-            self.__atendimentos.remove(atendimento)
+            self.__atendimento_dao.remove(atendimento.codigo)
             self.__tela_atendimento.mostra_mensagem("Atendimento excluido com sucesso!")
         except AtendimentoNaoEncontradoException as erro:
             self.__tela_atendimento.mostra_mensagem(str(erro))
@@ -139,7 +172,7 @@ class ControladorAtendimentos:
         self.__tela_atendimento.mostra_atendimentos(self.__dados_de_todos())
 
     def __dados_de_todos(self) -> list:
-        return [self.__dados_do_atendimento(a) for a in self.__atendimentos]
+        return [self.__dados_do_atendimento(a) for a in self.atendimentos]
 
     def __dados_do_atendimento(self, atendimento: Atendimento) -> dict:
         controlador_pagamentos = self.__controlador_sistema.controlador_pagamentos
@@ -197,7 +230,7 @@ class ControladorAtendimentos:
                 for p in pessoas if isinstance(p, Profissional)]
 
     def __tem_atendimentos(self) -> bool:
-        if not self.__atendimentos:
+        if not self.atendimentos:
             self.__tela_atendimento.mostra_mensagem("Nenhum atendimento cadastrado.")
             return False
         return True
@@ -215,6 +248,7 @@ class ControladorAtendimentos:
             profissional = controlador_pessoas.pega_profissional_por_cpf(
                 dados["cpf_profissional"])
             atendimento.adicionar_procedimento(dados["descricao"], dados["custo"], profissional)
+            self.__atendimento_dao.add(atendimento)
             self.__tela_atendimento.mostra_mensagem("Procedimento incluido com sucesso!")
         except PessoaNaoEncontradaException as erro:
             self.__tela_atendimento.mostra_mensagem(str(erro))
@@ -239,6 +273,7 @@ class ControladorAtendimentos:
             procedimento.descricao = dados["descricao"]
             procedimento.custo = dados["custo"]
             procedimento.profissional = profissional
+            self.__atendimento_dao.add(atendimento)
             self.__tela_atendimento.mostra_mensagem("Procedimento alterado com sucesso!")
         except PessoaNaoEncontradaException as erro:
             self.__tela_atendimento.mostra_mensagem(str(erro))
@@ -251,6 +286,7 @@ class ControladorAtendimentos:
         if procedimento is None:
             return
         atendimento.remover_procedimento(procedimento)
+        self.__atendimento_dao.add(atendimento)
         self.__tela_atendimento.mostra_mensagem("Procedimento excluido com sucesso!")
 
     def listar_procedimentos(self):

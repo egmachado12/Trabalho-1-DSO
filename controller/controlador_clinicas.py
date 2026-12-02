@@ -1,3 +1,4 @@
+from dao.clinica_dao import ClinicaDAO
 from exceptions.clinica_duplicada_exception import ClinicaDuplicadaException
 from exceptions.clinica_nao_encontrada_exception import ClinicaNaoEncontradaException
 from exceptions.pessoa_nao_encontrada_exception import PessoaNaoEncontradaException
@@ -10,24 +11,39 @@ class ControladorClinicas:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_clinica = TelaClinica()
-        self.__clinicas = []
+        self.__clinica_dao = ClinicaDAO()
+        self.__religa_profissionais()
 
     @property
     def clinicas(self) -> list:
-        return self.__clinicas
+        return self.__clinica_dao.get_all()
+
+    # ---------- Persistencia ----------
+
+    def __religa_profissionais(self):
+        # clinicas.pkl guarda copias dos profissionais. Ao abrir o sistema,
+        # troca cada copia pelo objeto do cadastro de pessoas.
+        controlador_pessoas = self.__controlador_sistema.controlador_pessoas
+        for clinica in self.clinicas:
+            for copia in list(clinica.profissionais):
+                try:
+                    profissional = controlador_pessoas.pega_profissional_por_cpf(copia.cpf)
+                    clinica.remover_profissional(copia)
+                    clinica.adicionar_profissional(profissional)
+                except PessoaNaoEncontradaException:
+                    pass    # foi excluido do cadastro: mantem a copia
 
     # ---------- Busca (usada tambem pelos outros controladores) ----------
 
     def pega_clinica_por_nome(self, nome: str) -> Clinica:
-        for clinica in self.__clinicas:
-            if clinica.nome.lower() == nome.lower():
-                return clinica
-        raise ClinicaNaoEncontradaException(nome)
+        clinica = self.__clinica_dao.get(nome)
+        if clinica is None:
+            raise ClinicaNaoEncontradaException(nome)
+        return clinica
 
     def __verifica_nome_livre(self, nome: str):
-        for clinica in self.__clinicas:
-            if clinica.nome.lower() == nome.lower():
-                raise ClinicaDuplicadaException(nome)
+        if self.__clinica_dao.get(nome) is not None:
+            raise ClinicaDuplicadaException(nome)
 
     # ---------- Inclusao, alteracao, exclusao e listagem ----------
 
@@ -39,7 +55,7 @@ class ControladorClinicas:
             self.__verifica_nome_livre(dados["nome"])
             clinica = Clinica(dados["nome"], dados["cidade"], dados["descricao"],
                               dados["hora_abertura"], dados["hora_fechamento"])
-            self.__clinicas.append(clinica)
+            self.__clinica_dao.add(clinica)
             self.__tela_clinica.mostra_mensagem("Clinica cadastrada com sucesso!")
         except ClinicaDuplicadaException as erro:
             self.__tela_clinica.mostra_mensagem(str(erro))
@@ -60,6 +76,7 @@ class ControladorClinicas:
             clinica.descricao = dados["descricao"]
             clinica.hora_abertura = dados["hora_abertura"]
             clinica.hora_fechamento = dados["hora_fechamento"]
+            self.__clinica_dao.add(clinica)
             self.__tela_clinica.mostra_mensagem("Clinica alterada com sucesso!")
         except ClinicaNaoEncontradaException as erro:
             self.__tela_clinica.mostra_mensagem(str(erro))
@@ -72,7 +89,7 @@ class ControladorClinicas:
             return
         try:
             clinica = self.pega_clinica_por_nome(nome)
-            self.__clinicas.remove(clinica)
+            self.__clinica_dao.remove(clinica.nome)
             self.__tela_clinica.mostra_mensagem("Clinica excluida com sucesso!")
         except ClinicaNaoEncontradaException as erro:
             self.__tela_clinica.mostra_mensagem(str(erro))
@@ -83,7 +100,7 @@ class ControladorClinicas:
         self.__tela_clinica.mostra_clinicas(self.__dados_de_todas())
 
     def __dados_de_todas(self) -> list:
-        return [self.__dados_da_clinica(clinica) for clinica in self.__clinicas]
+        return [self.__dados_da_clinica(clinica) for clinica in self.clinicas]
 
     def __dados_da_clinica(self, clinica: Clinica) -> dict:
         nomes_profissionais = [p.nome for p in clinica.profissionais]
@@ -126,6 +143,7 @@ class ControladorClinicas:
             clinica = self.pega_clinica_por_nome(nome)
             profissional = controlador_pessoas.pega_profissional_por_cpf(cpf)
             clinica.adicionar_profissional(profissional)
+            self.__clinica_dao.add(clinica)
             self.__tela_clinica.mostra_mensagem(
                 f"{profissional.nome} agora atende na clinica {clinica.nome}.")
         except (ClinicaNaoEncontradaException, PessoaNaoEncontradaException) as erro:
@@ -149,12 +167,13 @@ class ControladorClinicas:
             controlador_pessoas = self.__controlador_sistema.controlador_pessoas
             profissional = controlador_pessoas.pega_profissional_por_cpf(cpf)
             clinica.remover_profissional(profissional)
+            self.__clinica_dao.add(clinica)
             self.__tela_clinica.mostra_mensagem("Profissional removido da clinica.")
         except (ClinicaNaoEncontradaException, PessoaNaoEncontradaException) as erro:
             self.__tela_clinica.mostra_mensagem(str(erro))
 
     def __tem_clinicas(self) -> bool:
-        if not self.__clinicas:
+        if not self.clinicas:
             self.__tela_clinica.mostra_mensagem("Nenhuma clinica cadastrada.")
             return False
         return True

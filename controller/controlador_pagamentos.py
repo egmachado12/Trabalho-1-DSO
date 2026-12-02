@@ -1,6 +1,8 @@
+from dao.pagamento_dao import PagamentoDAO
 from exceptions.atendimento_nao_encontrado_exception import AtendimentoNaoEncontradoException
 from exceptions.pagamento_apos_data_exception import PagamentoAposDataException
 from exceptions.pagamento_nao_encontrado_exception import PagamentoNaoEncontradoException
+from exceptions.pessoa_nao_encontrada_exception import PessoaNaoEncontradaException
 from exceptions.valor_excedente_exception import ValorExcedenteException
 from model.atendimento import Atendimento
 from model.cartao_credito import CartaoCredito
@@ -13,26 +15,42 @@ class ControladorPagamentos:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_pagamento = TelaPagamento()
-        self.__pagamentos = []
-        self.__proximo_codigo = 1
+        self.__pagamento_dao = PagamentoDAO()
+        self.__proximo_codigo = max((p.codigo for p in self.pagamentos), default=0) + 1
+        self.__religa_referencias()
 
     @property
     def pagamentos(self) -> list:
-        return self.__pagamentos
+        return self.__pagamento_dao.get_all()
+
+    #Persistencia
+
+    def __religa_referencias(self):
+        # pagamentos.pkl guarda copias do atendimento e do paciente. Sem trocar
+        # pelos originais, o "is" do valor_pago nunca encontraria os pagamentos.
+        atendimentos = self.__controlador_sistema.controlador_atendimentos
+        pessoas = self.__controlador_sistema.controlador_pessoas
+        for pagamento in self.pagamentos:
+            try:
+                pagamento.atendimento = atendimentos.pega_atendimento_por_codigo(
+                    pagamento.atendimento.codigo)
+                pagamento.paciente = pessoas.pega_paciente_por_cpf(pagamento.paciente.cpf)
+            except (AtendimentoNaoEncontradoException, PessoaNaoEncontradaException):
+                pass    # foi excluido do cadastro: mantem a copia
 
     #Busca
 
     def pega_pagamento_por_codigo(self, codigo: int) -> Pagamento:
-        for pagamento in self.__pagamentos:
-            if pagamento.codigo == codigo:
-                return pagamento
-        raise PagamentoNaoEncontradoException(codigo)
+        pagamento = self.__pagamento_dao.get(codigo)
+        if pagamento is None:
+            raise PagamentoNaoEncontradoException(codigo)
+        return pagamento
 
     #Valores pagos e restantes de um atendimento
 
     def valor_pago(self, atendimento: Atendimento) -> float:
         total = 0.0
-        for pagamento in self.__pagamentos:
+        for pagamento in self.pagamentos:
             if pagamento.atendimento is atendimento:
                 total += pagamento.valor_pago
         return total
@@ -74,7 +92,7 @@ class ControladorPagamentos:
             pagamento = Pagamento(self.__proximo_codigo, dados["data"], dados["valor_pago"],
                                   atendimento, atendimento.paciente,
                                   dados["tipo_forma"], dados["dados_forma"])
-            self.__pagamentos.append(pagamento)
+            self.__pagamento_dao.add(pagamento)
             self.__proximo_codigo += 1
             self.__tela_pagamento.mostra_mensagem(
                 f"Pagamento {pagamento.codigo} registrado com sucesso! "
@@ -102,6 +120,7 @@ class ControladorPagamentos:
             pagamento.data = dados["data"]
             pagamento.valor_pago = dados["valor_pago"]
             pagamento.definir_forma_pagamento(dados["tipo_forma"], dados["dados_forma"])
+            self.__pagamento_dao.add(pagamento)
             self.__tela_pagamento.mostra_mensagem("Pagamento alterado com sucesso!")
         except (PagamentoNaoEncontradoException, PagamentoAposDataException,
                 ValorExcedenteException) as erro:
@@ -115,7 +134,7 @@ class ControladorPagamentos:
             return
         try:
             pagamento = self.pega_pagamento_por_codigo(codigo)
-            self.__pagamentos.remove(pagamento)
+            self.__pagamento_dao.remove(pagamento.codigo)
             self.__tela_pagamento.mostra_mensagem("Pagamento excluido com sucesso!")
         except PagamentoNaoEncontradoException as erro:
             self.__tela_pagamento.mostra_mensagem(str(erro))
@@ -126,7 +145,7 @@ class ControladorPagamentos:
         self.__tela_pagamento.mostra_pagamentos(self.__dados_de_todos())
 
     def __dados_de_todos(self) -> list:
-        return [self.__dados_do_pagamento(p) for p in self.__pagamentos]
+        return [self.__dados_do_pagamento(p) for p in self.pagamentos]
 
     def __dados_do_pagamento(self, pagamento: Pagamento) -> dict:
         atendimento = pagamento.atendimento
@@ -153,7 +172,7 @@ class ControladorPagamentos:
                 "tipo_forma": tipo, "dados_forma": dados_forma}
 
     def __tem_pagamentos(self) -> bool:
-        if not self.__pagamentos:
+        if not self.pagamentos:
             self.__tela_pagamento.mostra_mensagem("Nenhum pagamento registrado.")
             return False
         return True
